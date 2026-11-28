@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { directionsHref } from '../lib/directions'
 // Leaflet's stylesheet belongs to the map chunk now that the map is lazy — keep
 // it here so opening the map loads CSS with the code.
 import 'leaflet/dist/leaflet.css'
@@ -180,6 +181,32 @@ export default function HarvestMap({
   const [locationError, setLocationError] = useState('')
   const [refreshing, setRefreshing] = useState(false)
   const { isAdmin } = useAuth()
+  // Directions need the church's published details and every congregation's
+  // saved meeting point — including groups with no member on the map today —
+  // so they come from the public catalogue, not the member list.
+  const [church, setChurch] = useState({ name: '', address: '', serviceTimes: '' })
+  const [directory, setDirectory] = useState<any[]>([])
+
+  useEffect(() => {
+    const API = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
+    let alive = true
+    fetch(`${API}/api/groups`)
+      .then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then(d => { if (alive) setDirectory(Array.isArray(d?.groups) ? d.groups : []) })
+      .catch(() => { /* the member list below still names each group */ })
+    fetch(`${API}/api/content?view=public&t=${Date.now()}`, { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then(d => {
+        if (!alive) return
+        setChurch({
+          name: String(d?.content?.church_name || ''),
+          address: String(d?.content?.church_address || ''),
+          serviceTimes: String(d?.content?.service_times || ''),
+        })
+      })
+      .catch(() => { /* the map works without published details */ })
+    return () => { alive = false }
+  }, [])
 
   const groups: Record<string, any[]> = {}
   users.forEach(u => {
@@ -208,6 +235,20 @@ export default function HarvestMap({
   // How many accounts the admin cannot place precisely — shown in the header
   // so a blank area on the map is explained instead of looking broken.
   const notSharing = users.filter(u => !hasCoords(u)).length
+
+  // Every group gets a directions row: the saved centre when the office set
+  // one, otherwise its meeting-place label, which still searches sensibly.
+  const groupMeta = useMemo(() => {
+    const source = directory.length
+      ? directory
+      : Object.entries(groupCentres).map(([name, centre]) => ({ name, lat: centre.lat, lng: centre.lng, location_label: centre.label }))
+    return Object.fromEntries(source.map((g: any) => [g.name, g])) as Record<string, any>
+  }, [directory, groupCentres])
+  const directionGroups = useMemo(
+    () => Object.values(groupMeta).filter((g: any) => filter === 'all' || g.name === filter),
+    [groupMeta, filter],
+  )
+  const churchHref = directionsHref({ address: church.address })
 
   const visibleList = (list: any[]) => {
     if (!isAdmin) return list
@@ -417,6 +458,71 @@ export default function HarvestMap({
         </MapContainer>
       </div>
 
+      <section aria-label="Directions to the church and to group meetings" className="border-b border-line px-4 py-3" data-testid="map-directions">
+        <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-accent">Directions</p>
+        <h2 className="mt-0.5 text-lg font-extrabold tracking-tight">Church and group meetings</h2>
+        <p className="mt-1 text-xs text-ink-muted">Open directions and Maps guides you from where you are.</p>
+
+        <div className="mt-3 rounded-card border border-line bg-surface-raised p-3">
+          <p className="text-sm font-extrabold">{church.name || 'Harvest Family Church'}</p>
+          {church.serviceTimes.split(/[\n;]+/).map(line => line.trim()).filter(Boolean).map(line => (
+            <p key={line} className="mt-0.5 text-xs font-semibold text-ink">{line}</p>
+          ))}
+          <p className="mt-1 text-xs text-ink-muted">{church.address || 'The church address has not been published yet.'}</p>
+          {churchHref ? (
+            <a
+              href={churchHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-2 inline-flex min-h-10 items-center gap-1.5 rounded-full bg-accent px-3.5 text-[11px] font-extrabold text-white"
+            >
+              Directions to church <span aria-hidden="true">→</span>
+            </a>
+          ) : (
+            <p className="mt-2 text-[11px] font-semibold text-ink-subtle">The office is adding the church address — ask an admin to publish it in Content.</p>
+          )}
+        </div>
+
+        {directionGroups.length > 0 && (
+          // Collapsed by default: the church is the common destination, and 36
+          // open group rows would bury the member list this screen exists for.
+          <details className="mt-2 rounded-2xl border border-line bg-surface-raised">
+            <summary className="cursor-pointer px-3 py-2.5 text-xs font-extrabold text-ink">
+              Directions to each group meeting ({directionGroups.length})
+            </summary>
+            <ul className="space-y-2 px-2 pb-2">
+            {directionGroups.map((g: any) => {
+              const href = directionsHref({ lat: g.lat, lng: g.lng, address: g.location_label, context: 'Nyeri, Kenya' })
+              return (
+                <li key={g.id || g.slug || g.name} className="rounded-2xl border border-line bg-surface-raised px-3 py-2.5">
+                  <div className="flex items-center gap-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-extrabold">{g.name}</p>
+                      <p className="mt-0.5 text-xs font-semibold text-ink">{g.meeting_time || 'Meeting time not set'}</p>
+                      <p className="text-[11px] text-ink-muted">{g.location_label || (g.lat && g.lng ? 'Saved meeting point' : 'Meeting place not set')}</p>
+                    </div>
+                    {href ? (
+                      <a
+                        href={href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="shrink-0 rounded-full border border-line bg-surface-sunken px-3 py-2 text-[11px] font-extrabold text-ink"
+                        aria-label={`Directions to ${g.name}`}
+                      >
+                        Directions
+                      </a>
+                    ) : (
+                      <span className="shrink-0 text-[10px] font-semibold text-ink-subtle">No map pin yet</span>
+                    )}
+                  </div>
+                </li>
+              )
+            })}
+            </ul>
+          </details>
+        )}
+      </section>
+
       {isAdmin && (
         <div className="flex items-center gap-3 border-b border-line px-4 py-2 text-[10px] font-semibold text-ink-muted">
           <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-success" /> Active now</span>
@@ -446,6 +552,22 @@ export default function HarvestMap({
                 {joined === g ? 'Joined' : myGroup === g ? 'Your group' : 'Join'}
               </button>
             </div>
+            {(() => {
+              const meta = groupMeta[g]
+              const href = meta ? directionsHref({ lat: meta.lat, lng: meta.lng, address: meta.location_label, context: 'Nyeri, Kenya' }) : ''
+              const line = [meta?.meeting_time, meta?.location_label].filter(Boolean).join(' · ')
+              if (!line && !href) return null
+              return (
+                <div className="mt-1 flex items-center gap-2 text-[11px] text-ink-muted">
+                  <span className="min-w-0 flex-1 truncate">{line || 'Meeting place saved'}</span>
+                  {href && (
+                    <a href={href} target="_blank" rel="noopener noreferrer" className="shrink-0 font-extrabold text-accent-strong underline-offset-2 hover:underline" aria-label={`Directions to ${g}`}>
+                      Directions
+                    </a>
+                  )}
+                </div>
+              )
+            })()}
             <div className="mt-2 space-y-1">
               {visibleList(members).map((m: any) => {
                 const canSee = isAdmin || !m.hidden && (m.me || Boolean(m.location))

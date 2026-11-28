@@ -7,7 +7,7 @@ import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8')
-const [admin, map, badge, app, auth, users, pending, departments, contentRoute, healthRoute, home, migration, realtime, adminDevices, groupsScreen, payments, groupsRoute, authRoute, protectedScreen] = await Promise.all([
+const [admin, map, badge, app, auth, users, pending, departments, contentRoute, healthRoute, home, migration, realtime, adminDevices, groupsScreen, payments, groupsRoute, authRoute, protectedScreen, directionsLib, migrationSql] = await Promise.all([
   read('src/components/Admin.tsx'),
   read('src/components/HarvestMap.tsx'),
   read('src/components/VerifiedBadge.tsx'),
@@ -27,6 +27,8 @@ const [admin, map, badge, app, auth, users, pending, departments, contentRoute, 
   read('workers/src/routes/groups.js'),
   read('workers/src/routes/auth.js'),
   read('src/components/Protected.tsx'),
+  read('src/lib/directions.ts'),
+  read('workers/migrations/0048_group_meeting_time.sql'),
 ])
 
 test('admin centre is one redesigned shell with grouped, accessible navigation', () => {
@@ -319,6 +321,27 @@ test('the area an admin saves for a group is what the map uses', () => {
   const listReturn = groupsScreen.indexOf('  return (\n    <div className="min-h-[70vh]')
   assert.ok(detailBranch !== -1 && pickerBlock > detailBranch, 'the picker modal must live in the open-group branch')
   assert.ok(listReturn === -1 || pickerBlock < listReturn, 'the picker modal must not be left in the group list branch')
+})
+
+test('the map guides people to the church and to each group meeting', () => {
+  // Directions are a route from wherever the person is, not a dropped pin.
+  assert.match(directionsLib, /google\.com\/maps\/dir\/\?api=1&destination=/, 'directions must open a route')
+  assert.match(directionsLib, /lat === 0 && lng === 0/, 'an unsaved 0,0 coordinate must never become a destination')
+  assert.match(directionsLib, /return ''/, 'no address and no coordinates must produce no link')
+  // The Map screen: church first, then every group in the public catalogue,
+  // so groups with no member online today still get a directions row.
+  assert.match(map, /fetch\(`\$\{API\}\/api\/groups`\)/, 'the map must read the public group catalogue')
+  assert.match(map, /directionsHref\(\{ address: church\.address \}\)/, 'the church directions must come from the published address')
+  assert.match(map, /Directions to church/, 'the church needs a visible directions action')
+  assert.match(map, /directionsHref\(\{ lat: g\.lat, lng: g\.lng, address: g\.location_label/, 'each group needs its own directions target')
+  assert.match(map, /g\.meeting_time \|\| 'Meeting time not set'/, 'a group without a time must say so, not invent one')
+  assert.match(map, /The office is adding the church address/, 'an unpublished address must explain itself')
+  // Admin owns the facts the directions depend on.
+  assert.match(migrationSql, /ALTER TABLE groups ADD COLUMN meeting_time TEXT/, 'groups need a place to store the meeting time')
+  assert.match(groupsRoute, /meeting_time=/, 'the worker must accept the meeting time')
+  assert.match(groupsRoute, /only admins can change the group meeting details/, 'members must not rewrite public meeting details')
+  assert.match(groupsScreen, /MEETING DAY & TIME/, 'admins need a visible meeting-time field')
+  assert.match(groupsScreen, /body\.meeting_time = stForm\.meeting_time\.trim\(\)/, 'the meeting time must be saved with the location')
 })
 
 test('signup resolves GPS validity before the group branch uses it in the insert', () => {

@@ -13,7 +13,7 @@ function slugify(name) {
 }
 
 async function getGroup(env, slug) {
-  const { rows } = await query(env, 'SELECT id, slug, name, description, community, invite_only, allow_member_edit_info, allow_member_send, allow_member_add, allow_member_invite, approve_new_members, send_message_history, invite_token, lat, lng, location_label, location_radius, avatar_key, chat_background_key, created_by, created_at FROM groups WHERE slug=?', [String(slug).slice(0, 80)])
+  const { rows } = await query(env, 'SELECT id, slug, name, description, community, invite_only, allow_member_edit_info, allow_member_send, allow_member_add, allow_member_invite, approve_new_members, send_message_history, invite_token, lat, lng, location_label, location_radius, meeting_time, avatar_key, chat_background_key, created_by, created_at FROM groups WHERE slug=?', [String(slug).slice(0, 80)])
   return rows[0] || null
 }
 
@@ -57,7 +57,7 @@ export async function handleGroups(request, env, ctx) {
       env,
       // Never select invite_token here: this catalog is public, and a leaked
       // token would let anyone join an invite-only group.
-      `SELECT g.id, g.slug, g.name, g.description, g.community, g.invite_only, g.allow_member_edit_info, g.allow_member_send, g.allow_member_add, g.allow_member_invite, g.approve_new_members, g.send_message_history, g.lat, g.lng, g.location_label, g.location_radius, COUNT(gm.user_id) AS member_count
+      `SELECT g.id, g.slug, g.name, g.description, g.community, g.invite_only, g.allow_member_edit_info, g.allow_member_send, g.allow_member_add, g.allow_member_invite, g.approve_new_members, g.send_message_history, g.lat, g.lng, g.location_label, g.location_radius, g.meeting_time, COUNT(gm.user_id) AS member_count
          FROM groups g LEFT JOIN group_members gm ON gm.group_id = g.id
         GROUP BY g.id ORDER BY g.community ASC, g.name ASC`,
     )
@@ -433,6 +433,12 @@ export async function handleGroups(request, env, ctx) {
         sets.push('location_radius=?'); vals.push(Math.round(radius))
       }
     }
+    // The meeting time sits with the location: both are what a member needs
+    // before travelling, and both are public, so the system admin owns them.
+    if (body.meeting_time !== undefined) {
+      if (!isAdmin) return errorResponse('only admins can change the group meeting details', 403)
+      sets.push('meeting_time=?'); vals.push(String(body.meeting_time || '').trim().slice(0, 120))
+    }
     const boolFields = [
       ['allow_member_edit_info', 'allow_member_edit_info'],
       ['allow_member_send', 'allow_member_send'],
@@ -454,7 +460,7 @@ export async function handleGroups(request, env, ctx) {
       await query(env, 'UPDATE users SET group_name=? WHERE group_name=?', [nextName, renamedFrom])
     }
     await audit(env, fresh, 'group_settings_updated', g.id, { slug: g.slug, changes: Object.keys(body) })
-    const updated = await query(env, 'SELECT id, slug, name, description, community, invite_only, allow_member_edit_info, allow_member_send, allow_member_add, allow_member_invite, approve_new_members, send_message_history, invite_token, lat, lng, location_label, location_radius, avatar_key, chat_background_key, created_by FROM groups WHERE id=?', [g.id])
+    const updated = await query(env, 'SELECT id, slug, name, description, community, invite_only, allow_member_edit_info, allow_member_send, allow_member_add, allow_member_invite, approve_new_members, send_message_history, invite_token, lat, lng, location_label, location_radius, meeting_time, avatar_key, chat_background_key, created_by FROM groups WHERE id=?', [g.id])
     return jsonResponse({ ok: true, group: updated.rows[0] })
   }
 

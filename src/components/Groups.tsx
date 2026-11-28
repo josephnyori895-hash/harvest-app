@@ -37,7 +37,7 @@ export default function Groups({ onOpenChat, onOpenUser }: { onOpenChat?: (slug:
   const [form, setForm] = useState({ name: '', description: '', admin_username: '', community: '' })
   // ── WhatsApp-style group settings (system admin) ──
   const [showSettings, setShowSettings] = useState(false)
-  const [stForm, setStForm] = useState({ name: '', description: '', community: '', addOnly: false, allowMemberEditInfo: false, allowMemberSend: true, allowMemberAdd: false, allowMemberInvite: false, approveNewMembers: true, sendMessageHistory: false, lat: '', lng: '', location_label: '', radius: '400' })
+  const [stForm, setStForm] = useState({ name: '', description: '', community: '', addOnly: false, allowMemberEditInfo: false, allowMemberSend: true, allowMemberAdd: false, allowMemberInvite: false, approveNewMembers: true, sendMessageHistory: false, lat: '', lng: '', location_label: '', radius: '400', meeting_time: '' })
   const [addUname, setAddUname] = useState('')
   const [addRole, setAddRole] = useState<'member' | 'admin'>('member')
   const [savingSettings, setSavingSettings] = useState(false)
@@ -248,6 +248,8 @@ export default function Groups({ onOpenChat, onOpenUser }: { onOpenChat?: (slug:
         body.lat = latText === '' ? null : Number(latText)
         body.lng = lngText === '' ? null : Number(lngText)
         body.location_label = stForm.location_label
+        // Shown on the Map screen next to this group's directions.
+        body.meeting_time = stForm.meeting_time.trim()
         // Radius only matters with a centre; blank falls back to 400 m.
         const radius = stForm.radius.trim() === '' ? 400 : Number(stForm.radius)
         if (!Number.isFinite(radius) || radius < 50 || radius > 10000) {
@@ -322,7 +324,7 @@ export default function Groups({ onOpenChat, onOpenUser }: { onOpenChat?: (slug:
   const startSettings = () => {
     if (!detail) return
     const g = detail.group
-    setStForm({ name: g.name, description: g.description || '', community: g.community || '', addOnly: !g.allow_member_add && !g.allow_member_invite, allowMemberEditInfo: !!g.allow_member_edit_info, allowMemberSend: !!g.allow_member_send, allowMemberAdd: !!g.allow_member_add, allowMemberInvite: !!g.allow_member_invite, approveNewMembers: !!g.approve_new_members, sendMessageHistory: !!g.send_message_history, lat: g.lat === null || g.lat === undefined ? '' : String(g.lat), lng: g.lng === null || g.lng === undefined ? '' : String(g.lng), location_label: g.location_label || '', radius: String(g.location_radius ?? 400) })
+    setStForm({ name: g.name, description: g.description || '', community: g.community || '', addOnly: !g.allow_member_add && !g.allow_member_invite, allowMemberEditInfo: !!g.allow_member_edit_info, allowMemberSend: !!g.allow_member_send, allowMemberAdd: !!g.allow_member_add, allowMemberInvite: !!g.allow_member_invite, approveNewMembers: !!g.approve_new_members, sendMessageHistory: !!g.send_message_history, lat: g.lat === null || g.lat === undefined ? '' : String(g.lat), lng: g.lng === null || g.lng === undefined ? '' : String(g.lng), location_label: g.location_label || '', radius: String(g.location_radius ?? 400), meeting_time: g.meeting_time || '' })
     setNewCommunity(false)
     setShowSettings(true)
   }
@@ -488,8 +490,13 @@ export default function Groups({ onOpenChat, onOpenUser }: { onOpenChat?: (slug:
                   </div>
                   {isAdmin && (
                     <div className="p-3 rounded-xl bg-accent-wash border border-accent-soft space-y-2">
-                      <p className="inline-flex items-center gap-1 text-[10px] font-extrabold text-accent-strong tracking-widest"><Icon name="map" size={12} /> REGISTRATION LOCATION</p>
-                      <p className="text-[11px] text-accent-strong/80">New members who sign up near these GPS coordinates automatically join this congregation.</p>
+                      <p className="inline-flex items-center gap-1 text-[10px] font-extrabold text-accent-strong tracking-widest"><Icon name="map" size={12} /> LOCATION & MEETING</p>
+                      <p className="text-[11px] text-accent-strong/80">Where this group meets, and when. The Map screen gives directions here, and new members who sign up near these coordinates join this congregation automatically.</p>
+                      <div>
+                        <label htmlFor="gst-meeting" className="block text-[10px] font-bold text-ink-muted mb-1">MEETING DAY & TIME</label>
+                        <input id="gst-meeting" value={stForm.meeting_time} onChange={e => setStForm(f => ({ ...f, meeting_time: e.target.value }))} placeholder="e.g. Sundays · 4:00pm" maxLength={120} className="w-full bg-white border border-line rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent" />
+                        <p className="mt-1 text-[10px] text-ink-muted">Shown under the group name on the Map screen. Leave empty until the time is confirmed.</p>
+                      </div>
                       <button type="button" onClick={() => setPickerOpen(true)} className="min-h-10 w-full rounded-xl border border-accent/40 bg-surface text-xs font-extrabold text-accent-strong">
                         Pick the area on a map
                       </button>
