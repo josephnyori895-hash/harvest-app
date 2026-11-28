@@ -1420,7 +1420,7 @@ function Onboarding({ onAuthSuccess }) {
   // Public artwork is part of the website content the church owns. It loads
   // before sign-in so the landing page uses the same logo and welcome photo as
   // the signed-in Home screen.
-  const [siteArt, setSiteArt] = useState({ logo_url: '', landing_hero_url: '', landing_background_url: '', social_instagram_url: '', social_youtube_url: '', social_tiktok_url: '', church_name: '', church_tagline: '', service_times: '', church_address: '', church_phone: '', church_email: '', welcome_title: '', welcome_body: '', paybill_number: '', paybill_name: '', giving_fallback_method: '' })
+  const [siteArt, setSiteArt] = useState({ logo_url: '', landing_hero_url: '', landing_background_url: '', social_instagram_url: '', social_youtube_url: '', social_tiktok_url: '', church_name: '', church_tagline: '', service_times: '', church_address: '', church_phone: '', church_email: '', welcome_title: '', welcome_body: '', paybill_number: '', paybill_name: '', giving_fallback_method: '', giving_payment_methods: '' })
   useEffect(() => {
     let alive = true
     const loadArtwork = () => {
@@ -1446,6 +1446,7 @@ function Onboarding({ onAuthSuccess }) {
             paybill_number: String(d?.content?.paybill_number || ''),
             paybill_name: String(d?.content?.paybill_name || ''),
             giving_fallback_method: String(d?.content?.giving_fallback_method || ''),
+            giving_payment_methods: String(d?.content?.giving_payment_methods || ''),
           })
         })
         .catch(() => { /* shipped artwork stays */ })
@@ -1475,6 +1476,7 @@ function Onboarding({ onAuthSuccess }) {
         paybill_number: next.paybill_number !== undefined ? String(next.paybill_number || '') : prev.paybill_number,
         paybill_name: next.paybill_name !== undefined ? String(next.paybill_name || '') : prev.paybill_name,
         giving_fallback_method: next.giving_fallback_method !== undefined ? String(next.giving_fallback_method || '') : prev.giving_fallback_method,
+        giving_payment_methods: next.giving_payment_methods !== undefined ? String(next.giving_payment_methods || '') : prev.giving_payment_methods,
       }))
     }
     window.addEventListener('harvest:content-updated', onUpdated)
@@ -1484,8 +1486,30 @@ function Onboarding({ onAuthSuccess }) {
   const landingHero = siteArt.landing_hero_url || '/landing/hero.jpg'
   // A visitor who will not install the app can still give, but only if the
   // church has actually published an M-Pesa destination. Never guess a number.
-  const landingPaybill = String(siteArt.paybill_number || '').trim()
-  const landingPayMethod = siteArt.giving_fallback_method === 'till' ? 'Till' : 'Paybill'
+  // The site-wide field is sometimes blank or holds a label instead of digits
+  // (production held "Till Number"), so it is trusted only when it reads as a
+  // real 5–7 digit destination. Otherwise the purpose tills in Giving setup are
+  // consulted, and only a number most purposes agree on is shown.
+  const landingMpesa = (() => {
+    const digits = (v) => {
+      const n = String(v || '').replace(/[^0-9]/g, '')
+      return n.length >= 5 && n.length <= 7 ? n : ''
+    }
+    const direct = digits(siteArt.paybill_number)
+    if (direct) return { number: direct, method: siteArt.giving_fallback_method === 'till' ? 'Till' : 'Paybill' }
+    try {
+      const configs = JSON.parse(siteArt.giving_payment_methods || '{}')
+      const counts = new Map()
+      for (const cfg of Object.values(configs || {})) {
+        if (!cfg || cfg.enabled === false || cfg.method !== 'till') continue
+        const n = digits(cfg.payment_number)
+        if (n) counts.set(n, (counts.get(n) || 0) + 1)
+      }
+      let best = ''
+      for (const [n, count] of counts) if (count > (counts.get(best) || 0)) best = n
+      return best ? { number: best, method: 'Till' } : null
+    } catch { return null }
+  })()
   // Social icons on the landing page. The admin saves either a full profile
   // link or a bare @handle; a handle is expanded to the platform's profile URL.
   // With no link saved yet the icon still shows and opens the platform itself,
@@ -2040,12 +2064,12 @@ function Onboarding({ onAuthSuccess }) {
                   <p className="text-[10px] font-extrabold uppercase tracking-[0.24em] text-gold">Giving</p>
                   <h2 className="mt-2 text-[26px] font-extrabold leading-tight tracking-[-0.03em] lg:text-[32px]">Support the work God is doing</h2>
                   <p className="mt-2 text-[13px] leading-6 text-white/55">Give securely through the app, with a receipt from the church treasurer.</p>
-                  {landingPaybill && (
+                  {landingMpesa && (
                     <p className="mt-3 text-[12px] leading-5 text-white/45">
-                      Or on M-Pesa — {landingPayMethod}{' '}
-                      <b className="select-all font-extrabold text-white/80">{landingPaybill}</b>
+                      Or on M-Pesa — {landingMpesa.method}{' '}
+                      <b className="select-all font-extrabold text-white/80">{landingMpesa.number}</b>
                       {siteArt.paybill_name && <> · {siteArt.paybill_name}</>}
-                      {landingPayMethod === 'Paybill' && <> · Account: your name</>}
+                      {landingMpesa.method === 'Paybill' && <> · Account: your name</>}
                     </p>
                   )}
                 </div>

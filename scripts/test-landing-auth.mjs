@@ -47,9 +47,12 @@ test('the desktop landing is specific, not a directory dump or a double apology'
 
 test('the landing page gives a visitor a way forward without the app', () => {
   assert.match(app, /paybill_number: String\(d\?\.content\?\.paybill_number/, 'the published M-Pesa number must load before sign-in')
-  assert.match(app, /const landingPaybill = String\(siteArt\.paybill_number/, 'only an office-published number may be shown')
+  assert.match(app, /const landingMpesa = \(\(\) => \{/, 'only an office-published number may be shown')
   assert.doesNotMatch(app, /4138895/, 'the old hardcoded Paybill must never reach the website')
-  assert.match(app, /\{landingPaybill && \(/, 'the M-Pesa line appears only when the office published one')
+  assert.match(app, /return n\.length >= 5 && n\.length <= 7 \? n : ''/, 'a phone number or a label saved in the number field must not be printed as a till')
+  assert.match(app, /cfg\.method !== 'till'/, 'only a Buy Goods destination a visitor can actually use is shown')
+  assert.match(app, /if \(count > \(counts\.get\(best\) \|\| 0\)\) best = n/, 'the shown till must be the one most purposes agree on')
+  assert.match(app, /\{landingMpesa && \(/, 'the M-Pesa line appears only when the office published one')
   assert.match(app, /Account: your name/, 'a Paybill needs its account instruction')
   assert.match(app, /setLandingSermonTotal\(Number\(d\?\.total\) \|\| 0\)/, 'the sermon archive size comes from the API')
   assert.match(app, /\{landingSermonTotal > 0 && <span/, 'an unknown total must not be printed')
