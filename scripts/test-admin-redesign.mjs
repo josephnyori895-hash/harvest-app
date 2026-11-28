@@ -336,6 +336,8 @@ test('the map guides people to the church and to each group meeting', () => {
   assert.match(map, /directionsHref\(\{ lat: g\.lat, lng: g\.lng, address: g\.location_label/, 'each group needs its own directions target')
   assert.match(map, /g\.meeting_time \|\| 'Meeting time not set'/, 'a group without a time must say so, not invent one')
   assert.match(map, /The office is adding the church address/, 'an unpublished address must explain itself')
+  assert.match(map, /No group meeting points have been published yet/, 'a church with no group pins must say so once, not 36 times')
+  assert.match(map, /const ready = \(g: any\) => Boolean\(g\.meeting_time\)/, 'only groups that can be travelled to belong in the guide')
   // Admin owns the facts the directions depend on.
   assert.match(migrationSql, /ALTER TABLE groups ADD COLUMN meeting_time TEXT/, 'groups need a place to store the meeting time')
   assert.match(groupsRoute, /meeting_time=/, 'the worker must accept the meeting time')

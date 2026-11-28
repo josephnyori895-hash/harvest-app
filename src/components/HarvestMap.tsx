@@ -244,10 +244,13 @@ export default function HarvestMap({
       : Object.entries(groupCentres).map(([name, centre]) => ({ name, lat: centre.lat, lng: centre.lng, location_label: centre.label }))
     return Object.fromEntries(source.map((g: any) => [g.name, g])) as Record<string, any>
   }, [directory, groupCentres])
-  const directionGroups = useMemo(
-    () => Object.values(groupMeta).filter((g: any) => filter === 'all' || g.name === filter),
-    [groupMeta, filter],
-  )
+  // Only groups that can actually be travelled to: a published meeting time,
+  // a saved place name or coordinates. A row of "not set" would bury the ones
+  // that are ready.
+  const directionGroups = useMemo(() => {
+    const ready = (g: any) => Boolean(g.meeting_time) || Boolean(g.location_label) || (g.lat !== null && g.lat !== undefined && g.lng !== null && g.lng !== undefined)
+    return Object.values(groupMeta).filter((g: any) => (filter === 'all' || g.name === filter) && ready(g))
+  }, [groupMeta, filter])
   const churchHref = directionsHref({ address: church.address })
 
   const visibleList = (list: any[]) => {
@@ -483,6 +486,11 @@ export default function HarvestMap({
           )}
         </div>
 
+        {directionGroups.length === 0 && (
+          <p className="mt-2 rounded-2xl border border-dashed border-line px-3 py-2.5 text-[11px] leading-5 text-ink-muted">
+            No group meeting points have been published yet. An admin can add each group's place and meeting time in Groups → Group settings.
+          </p>
+        )}
         {directionGroups.length > 0 && (
           // Collapsed by default: the church is the common destination, and 36
           // open group rows would bury the member list this screen exists for.
