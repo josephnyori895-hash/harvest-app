@@ -8,11 +8,13 @@ import { apiGet } from './api'
 
 export function useCongregations(enabled = true): {
   congregations: string[]
+  groups: any[]
   live: boolean
   loading: boolean
   retry: () => void
 } {
   const [congregations, setCongregations] = useState<string[]>([])
+  const [groups, setGroups] = useState<any[]>([])
   const [live, setLive] = useState(false)
   const [loading, setLoading] = useState(enabled)
   const [attempt, setAttempt] = useState(0)
@@ -30,9 +32,10 @@ export function useCongregations(enabled = true): {
           // church had not set an area on its groups (all 36 Nyeri groups had
           // a blank label, so sign-up claimed no Harvest Group existed).
           const names = [...new Set<string>(rows.map((g: any) => String(g.name || '')).filter(Boolean))]
+          setGroups(rows)
           setCongregations(names); setLive(true); setLoading(false)
         })
-        .catch(() => { if (!cancelled) { setCongregations([]); setLive(false); setLoading(false) } })
+        .catch(() => { if (!cancelled) { setGroups([]); setCongregations([]); setLive(false); setLoading(false) } })
     }
     load()
     // Refresh when groups change anywhere in the app (create/delete/settings).
@@ -42,5 +45,5 @@ export function useCongregations(enabled = true): {
   // Manual retry for pickers that block a required action (sign-up) when
   // the list failed to load. Callers that ignore it are unaffected.
   const retry = useCallback(() => setAttempt(n => n + 1), [])
-  return { congregations, live, loading, retry }
+  return { congregations, groups, live, loading, retry }
 }

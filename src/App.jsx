@@ -1526,27 +1526,20 @@ function Onboarding({ onAuthSuccess }) {
   // The page backdrop is a separate set of photos that rotate on their own; the
   // hero photo never doubles as the page background. Missing files drop out, so
   // the gradient shows when nothing has been added.
-  const { congregations: REG_GROUP_OPTIONS, live: groupsLive, loading: groupsLoading, retry: retryGroups } = useCongregations(true)
-  // Public landing data. Both endpoints are readable without a session, so a
-  // visitor can see service times, congregations and the latest sermons before
-  // creating an account. Failures stay silent and the section shows its own
-  // honest empty state rather than inventing church details.
-  const [landingGroups, setLandingGroups] = useState([])
-  const [landingGroupTotal, setLandingGroupTotal] = useState(0)
+  const { congregations: REG_GROUP_OPTIONS, groups: liveGroups, live: groupsLive, loading: groupsLoading, retry: retryGroups } = useCongregations(true)
+  // The landing congregation cards reuse the same /api/groups request as the
+  // sign-up picker (useCongregations), so one page visit reads D1 once. A
+  // failed request keeps its error state and offers a retry below.
+  const landingGroups = liveGroups.slice(0, 12)
+  const landingGroupTotal = liveGroups.length
+  // Public landing data. Readable without a session, so a visitor can see the
+  // latest sermons before creating an account. Failures stay silent and the
+  // section shows its own honest empty state rather than inventing details.
   const [landingSermons, setLandingSermons] = useState([])
   const [landingSermonTotal, setLandingSermonTotal] = useState(0)
   useEffect(() => {
     if (mode !== 'landing') return
     let alive = true
-    fetch(`${API}/api/groups`)
-      .then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then(d => {
-        if (!alive) return
-        const all = Array.isArray(d?.groups) ? d.groups : []
-        setLandingGroupTotal(all.length)
-        setLandingGroups(all.slice(0, 12))
-      })
-      .catch(() => {})
     fetch(`${API}/api/sermons?limit=3`)
       .then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then(d => {
@@ -2022,7 +2015,18 @@ function Onboarding({ onAuthSuccess }) {
                   </div>
                 ))}
                 {landingGroups.length === 0 && (
-                  <p className="rounded-3xl border border-white/10 bg-[#191222] p-5 text-[13px] leading-6 text-white/55 sm:col-span-2 lg:col-span-3">Congregations will appear here once the church office publishes them.</p>
+                  <div className="rounded-3xl border border-white/10 bg-[#191222] p-5 text-[13px] leading-6 text-white/55 sm:col-span-2 lg:col-span-3">
+                    {groupsLoading ? (
+                      <p role="status">Loading congregations…</p>
+                    ) : !groupsLive ? (
+                      <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <p role="alert">We couldn’t load the congregations right now. Check your internet and try again.</p>
+                        <button type="button" onClick={retryGroups} className="shrink-0 rounded-full bg-white px-4 py-2 text-[12px] font-extrabold text-[#221a56] transition hover:bg-white/90">Retry</button>
+                      </div>
+                    ) : (
+                      <p>Congregations will appear here once the church office publishes them.</p>
+                    )}
+                  </div>
                 )}
               </div>
             </section>
